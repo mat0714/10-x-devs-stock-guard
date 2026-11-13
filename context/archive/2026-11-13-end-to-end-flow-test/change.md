@@ -1,10 +1,10 @@
 ---
 change_id: end-to-end-flow-test
 title: End to end flow test
-status: impl_reviewed
+status: archived
 created: 2026-11-13
 updated: 2026-11-13
-archived_at: null
+archived_at: 2026-11-13T15:36:52Z
 ---
 
 ## Notes
