@@ -46,7 +46,7 @@ An individual investor managing several to a dozen-plus positions spends time ev
 | S-01 | own-watchlist-crud        / | user can add, view, and remove stocks on their own private list              | F-01             | FR-003, FR-004, FR-006, US-01 | done |
 | S-02 | formation-detection-service| user sees a graded bearish-formation score rendered per scanned position     | F-01, S-01, F-02 | FR-009, FR-010, US-01  | done |
 | S-03 | scan-on-login-flagged-list | user sees their whole list auto-scanned with graded flags after logging in   | S-01, S-02       | FR-007, FR-004, US-01, NFR-01, NFR-02 | done |
-| S-04 | end-to-end-flow-test       | (verification) the login → add → scan → flagged-list flow is proven by one test | S-03            | shape-notes Forward: technical-roadmap | proposed |
+| S-04 | end-to-end-flow-test       | (verification) the login → add → scan → flagged-list flow is proven by one test | S-03            | shape-notes Forward: technical-roadmap | done |
 
 ## Streams
 
@@ -149,7 +149,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Blockers:** —
 - **Unknowns:** — (test framework/tooling chosen during planning, not fixed here)
 - **Risk:** The PRD's only explicit verification requirement. Sequenced after S-03 because there is nothing meaningful to assert until the north-star flow exists. Kept as its own slice so the verification path is visible in the backlog rather than implied.
-- **Status:** proposed
+- **Status:** done
 
 ## Backlog Handoff
 
@@ -187,3 +187,4 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **F-02: (foundation) a single service module returns a normalized daily-candle price series for a given ticker from the chosen free API, and reports a per-symbol unavailability error instead of raising — the seam the detection service and the UI both consume.** — Archived 2026-11-13 → `context/archive/2026-10-18-price-data-fetch-boundary/`. Lesson: —.
 - **S-01: user can add a stock (ticker + name) to their own list, view the list, and remove a stock from it — and sees only their own list.** — Archived 2026-11-13 → `context/archive/2026-11-01-own-watchlist-crud/`. Lesson: —.
 - **S-03: user can log in and, without doing anything else, see their entire watchlist auto-scanned with graded flags on positions showing a forming bearish formation, and a clear per-row message where price data is unavailable — the rest of the list still shows.** — Archived 2026-11-13 → `context/archive/2026-11-13-scan-on-login-flagged-list/`. Lesson: —.
+- **S-04: (verification) one end-to-end test exercises the key user flow — log in, add a stock, trigger/inspect the scan, confirm a flagged list is rendered — so the primary capability is demonstrably reachable.** — Archived 2026-11-13 → `context/archive/2026-11-13-end-to-end-flow-test/`. Lesson: —.
