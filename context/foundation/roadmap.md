@@ -9,7 +9,7 @@ main_goal: market-feedback
 top_blocker: external
 milestone_id: first-flagged-list
 milestone_seq: 1
-milestone_status: open
+milestone_status: done
 ---
 
 # Roadmap: Stock Guard
@@ -20,7 +20,7 @@ milestone_status: open
 
 ## Milestone
 
-**M-1: First flagged list** — Status: open
+**M-1: First flagged list** — Status: done
 
 - **Intent:** Prove the core product hypothesis end-to-end on live market data — a logged-in investor creates their own private watchlist, the app auto-scans it from a free price API, and the investor sees graded bearish-formation flags (double top / RGR) on the positions where a signal is forming. This is the outcome that validates the whole product wedge: deterministic detection from a price series is a usable "consider selling" signal.
 - **Source materials:** `context/foundation/prd.md` (v1)
@@ -178,7 +178,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 
 ## Milestone History
 
-(Empty — this is the first milestone.)
+- **M-1: First flagged list** (`first-flagged-list`) — closed 2026-11-13. Proved the core product wedge end-to-end: a logged-in investor builds a private watchlist, the app auto-scans it from a free price API, and graded bearish-formation flags (double top / RGR) render on positions where a signal is forming — verified by one end-to-end test.
 
 ## Done
 
