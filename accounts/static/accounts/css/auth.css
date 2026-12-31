@@ -350,7 +350,7 @@ h1 {
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
   align-items: center;
   gap: 1rem;
   padding: 0.875rem 1.25rem;
@@ -391,6 +391,9 @@ h1 {
     justify-content: flex-end;
     flex-wrap: wrap;
     gap: 0.5rem;
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
   }
 
   .row-action {
@@ -404,6 +407,7 @@ h1 {
       grid-column: 1 / -1;
       grid-row: 2;
       justify-content: flex-start;
+      text-align: left;
     }
   }
 }
