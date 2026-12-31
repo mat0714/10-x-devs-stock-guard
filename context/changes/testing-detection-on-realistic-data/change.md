@@ -1,7 +1,7 @@
 ---
 change_id: testing-detection-on-realistic-data
 title: Detection on realistic data
-status: implementing
+status: implemented
 created: 2026-12-31
 updated: 2026-12-31
 archived_at: null

@@ -193,11 +193,11 @@ Not applicable — tests and a documentation section only; no schema or data cha
 
 #### Automated
 
-- [x] 2.1 Detection suite passes after timing tests added: `uv run python manage.py test detection`
-- [x] 2.2 Watchlist suite passes with the scan guard: `uv run python manage.py test watchlist`
-- [x] 2.3 Full suite passes: `uv run python manage.py test`
+- [x] 2.1 Detection suite passes after timing tests added: `uv run python manage.py test detection` — 0bf6f2a
+- [x] 2.2 Watchlist suite passes with the scan guard: `uv run python manage.py test watchlist` — 0bf6f2a
+- [x] 2.3 Full suite passes: `uv run python manage.py test` — 0bf6f2a
 
 #### Manual
 
-- [x] 2.4 Worst-case timing test is stable across repeated local runs
-- [x] 2.5 test-plan §6.1 no longer reads "TBD" and matches the added tests
+- [x] 2.4 Worst-case timing test is stable across repeated local runs — 0bf6f2a
+- [x] 2.5 test-plan §6.1 no longer reads "TBD" and matches the added tests — 0bf6f2a
