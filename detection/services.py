@@ -81,6 +81,7 @@ def score_formation(price_series: PriceSeries) -> FormationScore:
         atr_value=atr_value,
         deviation=PIVOT_DEVIATION,
     )
+    last_index = len(candles) - 1
     candidates = [
         candidate
         for candidate in (
@@ -89,12 +90,14 @@ def score_formation(price_series: PriceSeries) -> FormationScore:
                 atr_value=atr_value,
                 tolerance=PEAK_TOLERANCE,
                 min_separation=MIN_PIVOT_SEPARATION,
+                last_index=last_index,
             ),
             score_head_shoulders(
                 pivots,
                 atr_value=atr_value,
                 tolerance=SHOULDER_TOLERANCE,
                 min_separation=MIN_PIVOT_SEPARATION,
+                last_index=last_index,
             ),
         )
         if candidate is not None

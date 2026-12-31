@@ -193,7 +193,8 @@ REJECTED_SECOND_PEAK_LEGS = (
     (5, -0.2),
 )
 
-NOISY_PREFIX_BARS = 449
+NOISY_RAMP_LEG = (40, 1.5)
+NOISY_PREFIX_BARS = 449 - NOISY_RAMP_LEG[0]
 NOISY_PREFIX_SIGMA = 4.0
 NOISY_SERIES_SEED = 19
 PLANTED_HEAD_SHOULDERS_LEGS = (
@@ -204,6 +205,9 @@ PLANTED_HEAD_SHOULDERS_LEGS = (
     (10, 1.1),
 )
 PLANTED_HEAD_SHOULDERS_INDEXES = (457, 467, 479, 489, 499)
+# The ramp lifts the planted pattern above the noisy prefix so it is a genuine
+# top of the prevailing range rather than a bounce inside a downtrend.
+NOISY_PLANTED_LEGS = (NOISY_RAMP_LEG, *PLANTED_HEAD_SHOULDERS_LEGS)
 
 
 def _noisy_candles(
@@ -211,7 +215,7 @@ def _noisy_candles(
     seed=NOISY_SERIES_SEED,
     prefix_bars=NOISY_PREFIX_BARS,
     sigma=NOISY_PREFIX_SIGMA,
-    planted_legs=PLANTED_HEAD_SHOULDERS_LEGS,
+    planted_legs=NOISY_PLANTED_LEGS,
     spread=0.5,
     start=100.0,
     start_date=date(2024, 1, 1),
@@ -313,6 +317,68 @@ class ScoreFormationTests(TestCase):
         self.assertNotEqual(result.grade, "none")
 
 
+STALE_CONFIRMED_DOUBLE_TOP_LEGS = CONFIRMED_DOUBLE_TOP_LEGS + ((30, -0.3),)
+
+INVALIDATED_DOUBLE_TOP_LEGS = CONFIRMED_DOUBLE_TOP_LEGS + (
+    (8, 0.5),
+    (30, 1.5),
+)
+
+DOWNTREND_BOUNCE_DOUBLE_TOP_LEGS = (
+    (30, 1.0),
+    (30, -1.2),
+    (15, 0.6),
+    (15, -0.6),
+    (15, 0.6),
+    (5, 0.0),
+)
+
+INVALIDATED_HEAD_SHOULDERS_LEGS = (
+    (20, 1.0),
+    (15, -0.8),
+    (20, 1.2),
+    (16, -1.25),
+    (9, 1.0),
+    (12, -1.2),
+    (8, 0.5),
+    (30, 1.5),
+)
+
+
+class StaleAndInvalidatedFormationTests(TestCase):
+    def test_scoreFormationReturnsNoFormationWhenConfirmedBreakIsOld(self):
+        result = score_formation(
+            _price_series(_series(STALE_CONFIRMED_DOUBLE_TOP_LEGS))
+        )
+
+        self.assertEqual(result.pattern, "none")
+        self.assertIsNone(result.evidence)
+
+    def test_scoreFormationReturnsNoFormationWhenPriceRalliesAboveDoubleTop(self):
+        result = score_formation(
+            _price_series(_series(INVALIDATED_DOUBLE_TOP_LEGS))
+        )
+
+        self.assertEqual(result.pattern, "none")
+        self.assertIsNone(result.evidence)
+
+    def test_scoreFormationReturnsNoFormationWhenPriceRalliesAboveHead(self):
+        result = score_formation(
+            _price_series(_series(INVALIDATED_HEAD_SHOULDERS_LEGS))
+        )
+
+        self.assertEqual(result.pattern, "none")
+        self.assertIsNone(result.evidence)
+
+    def test_scoreFormationReturnsNoFormationWhenDoubleTopIsBounceInDowntrend(self):
+        result = score_formation(
+            _price_series(_series(DOWNTREND_BOUNCE_DOUBLE_TOP_LEGS))
+        )
+
+        self.assertEqual(result.pattern, "none")
+        self.assertIsNone(result.evidence)
+
+
 class BoundedEnumerationTests(TestCase):
     def test_scoreHeadShouldersReturnsPlantedFormingPatternWhenSeriesIsNoisy(self):
         candles = _noisy_candles()
@@ -330,6 +396,7 @@ class BoundedEnumerationTests(TestCase):
             atr_value=atr_value,
             tolerance=SHOULDER_TOLERANCE,
             min_separation=MIN_PIVOT_SEPARATION,
+            last_index=len(candles) - 1,
         )
 
         self.assertIsNotNone(candidate)

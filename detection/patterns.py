@@ -23,6 +23,22 @@ NECKLINE_SLOPE_TOLERANCE = 0.01
 # many pivots. Raise it if a missed recent pattern is ever reported.
 MAX_PIVOT_LOOKBACK = 20
 
+# A reversal top must sit at the high of the prevailing range: a pivot high
+# more than ``TOP_PROXIMITY`` above the pattern top within the preceding
+# ``MAX_PIVOT_LOOKBACK`` pivots means the "top" is just a bounce inside a
+# downtrend and is not a reversal of an uptrend.
+#
+# A formation is also only actionable while it is fresh. ``forming`` requires
+# the trailing peak/right shoulder to be at most ``MAX_FORMING_AGE`` bars before
+# the last bar; ``confirmed`` requires the second peak/right shoulder to be at
+# most ``MAX_CONFIRMED_AGE`` bars old. The age of a confirmed pattern is
+# measured from that peak, not from the neckline-break pivot, because a
+# still-falling trailing low pivot always sits on the last bar and would never
+# go stale.
+TOP_PROXIMITY = 0.05
+MAX_FORMING_AGE = 10
+MAX_CONFIRMED_AGE = 30
+
 
 @dataclass(frozen=True)
 class CandidateEvidence:
@@ -44,6 +60,7 @@ def score_double_top(
     atr_value: float,
     tolerance: float,
     min_separation: int,
+    last_index: int,
 ) -> Candidate | None:
     """Score the best double top in ``pivots``, if any.
 
@@ -51,6 +68,11 @@ def score_double_top(
     trailing unconfirmed high back within ``tolerance`` of the first peak.
     ``confirmed`` is the same geometry with a confirmed second peak followed by
     a pivot low below the trough (the neckline break).
+
+    A candidate is discarded when it is stale (see ``MAX_FORMING_AGE`` and
+    ``MAX_CONFIRMED_AGE``, measured against ``last_index``), when price later
+    made a higher high than the pattern top, when the trough is not the lowest
+    low between the peaks, or when a confirmed break was reclaimed.
     """
     if atr_value <= 0 or tolerance <= 0 or min_separation <= 0:
         return None
@@ -76,15 +98,32 @@ def score_double_top(
                     continue
                 if _relative_distance(second.price, first.price) > tolerance:
                     continue
+                top = max(first.price, second.price)
+                if _has_high_above(pivots[first_position + 1 :], top):
+                    continue
+                if _has_higher_prior_high(pivots, first_position, top):
+                    continue
+                if _has_low_below(
+                    pivots[first_position + 1 : second_position], trough.price
+                ):
+                    continue
                 if second.confirmed:
                     breakout = _first_low_below(
                         pivots[second_position + 1 :], trough.price
                     )
                     if breakout is None:
                         continue
+                    if last_index - second.index > MAX_CONFIRMED_AGE:
+                        continue
+                    if _has_high_above(
+                        pivots[second_position + 1 :], trough.price
+                    ):
+                        continue
                     stage = "confirmed"
                     used = (first, trough, second, breakout)
                 elif second_position == len(pivots) - 1:
+                    if last_index - second.index > MAX_FORMING_AGE:
+                        continue
                     stage = "forming"
                     used = (first, trough, second)
                 else:
@@ -117,6 +156,7 @@ def score_head_shoulders(
     atr_value: float,
     tolerance: float,
     min_separation: int,
+    last_index: int,
 ) -> Candidate | None:
     """Score the best RGR (head and shoulders top) in ``pivots``, if any.
 
@@ -124,6 +164,9 @@ def score_head_shoulders(
     and the trailing unconfirmed high within ``tolerance`` of the left
     shoulder. ``confirmed`` is the same geometry with a confirmed right
     shoulder followed by a pivot low below the trough line.
+
+    The same staleness and invalidation rules as :func:`score_double_top`
+    apply; the head must stay the highest high from the left shoulder on.
     """
     if atr_value <= 0 or tolerance <= 0 or min_separation <= 0:
         return None
@@ -170,11 +213,35 @@ def score_head_shoulders(
                             continue
                         if shoulder.price >= head.price:
                             continue
+                        if _has_high_above(
+                            pivots[left_position + 1 :], head.price
+                        ):
+                            continue
+                        if _has_higher_prior_high(
+                            pivots, left_position, head.price
+                        ):
+                            continue
+                        if _has_low_below(
+                            pivots[left_position + 1 : head_position],
+                            first_trough.price,
+                        ) or _has_low_below(
+                            pivots[head_position + 1 : shoulder_position],
+                            second_trough.price,
+                        ):
+                            continue
                         if shoulder.confirmed:
                             breakout = _first_low_below_neckline(
                                 pivots[shoulder_position + 1 :], second_trough, slope
                             )
                             if breakout is None:
+                                continue
+                            if last_index - shoulder.index > MAX_CONFIRMED_AGE:
+                                continue
+                            if _high_above_neckline(
+                                pivots[shoulder_position + 1 :],
+                                second_trough,
+                                slope,
+                            ):
                                 continue
                             stage = "confirmed"
                             used = (
@@ -189,6 +256,8 @@ def score_head_shoulders(
                                 second_trough, slope, breakout.index
                             )
                         elif shoulder_position == len(pivots) - 1:
+                            if last_index - shoulder.index > MAX_FORMING_AGE:
+                                continue
                             stage = "forming"
                             used = (
                                 left,
@@ -316,6 +385,30 @@ def _prior_confirmed_lows(pivots: Sequence[Pivot]) -> list[Pivot | None]:
         if pivot.kind == "low" and pivot.confirmed:
             last = pivot
     return prior
+
+
+def _has_high_above(pivots: Sequence[Pivot], level: float) -> bool:
+    return any(p.kind == "high" and p.price > level for p in pivots)
+
+
+def _has_higher_prior_high(
+    pivots: Sequence[Pivot], position: int, top: float
+) -> bool:
+    window = pivots[max(0, position - MAX_PIVOT_LOOKBACK) : position]
+    return _has_high_above(window, top * (1.0 + TOP_PROXIMITY))
+
+
+def _has_low_below(pivots: Sequence[Pivot], level: float) -> bool:
+    return any(p.kind == "low" and p.price < level for p in pivots)
+
+
+def _high_above_neckline(
+    pivots: Sequence[Pivot], anchor: Pivot, slope: float
+) -> bool:
+    return any(
+        p.kind == "high" and p.price > _neckline_at(anchor, slope, p.index)
+        for p in pivots
+    )
 
 
 def _first_low_below(pivots: Sequence[Pivot], level: float) -> Pivot | None:
