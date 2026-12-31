@@ -547,3 +547,44 @@ class RealisticGradingTests(TestCase):
                 result = self._grade(legs)
                 self.assertEqual(result.pattern, "none")
                 self.assertIsNone(result.evidence)
+
+
+# Worst-case timing sweep.  The costly input is a pivot-DENSE series, not a
+# seed of noise: post-F1 a 500-bar high-sigma noise walk yields only ~100
+# pivots and scores in ~1 ms, so it cannot exercise the enumeration bound.
+# A two-bar zigzag whose swing clears the ATR-scaled pivot deviation carries
+# ~250 confirmed pivots -- the input class that once burned a single score past
+# the 3 s per-row HTTP knob (stock_guard/settings.py:202) via the unbounded
+# nested enumeration (F1).  Such a series scores ~1-2 ms with the bound in
+# place but ~4 s once it is removed, so this guard actually reddens on that
+# regression.  The budget below is half that knob, so one choppy symbol can
+# never consume the whole per-row allowance.  Several distinct seeds are
+# required so the guard cannot pass on one lucky seed.
+WORST_CASE_SEEDS = (1, 2, 3, 4, 5)
+WORST_CASE_BUDGET_SECONDS = 1.5
+
+
+def _worst_case_candles(seed=1):
+    amplitude = 2.5 + 0.1 * seed
+    legs = tuple(
+        (2, amplitude if position % 2 == 0 else -amplitude)
+        for position in range(250)
+    )
+    return _series(legs)
+
+
+class WorstCaseTimingTests(TestCase):
+    def test_worstCaseSeriesScoresWithinBudgetForEverySeed(self):
+        for seed in WORST_CASE_SEEDS:
+            with self.subTest(seed=seed):
+                candles = _worst_case_candles(seed)
+
+                started = time.perf_counter()
+                score_formation(_price_series(candles))
+                elapsed = time.perf_counter() - started
+
+                self.assertLess(
+                    elapsed,
+                    WORST_CASE_BUDGET_SECONDS,
+                    f"seed {seed} took {elapsed:.3f}s",
+                )

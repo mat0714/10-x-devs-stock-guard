@@ -8,6 +8,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, TransactionTestCase, override_settings
 
 from detection.services import FormationScore
+from detection.tests import _worst_case_candles
 from marketdata.providers import Candle, ProviderError
 from marketdata.services import PriceSeries, PriceUnavailable
 
@@ -573,3 +574,36 @@ class HTTPEdgeScanTests(TransactionTestCase):
         self.assertContains(response, "No formation")
         self.assertContains(response, "symbol not found")
         self.assertNotEqual("No formation", "symbol not found")
+
+    @override_settings(TWELVE_DATA_API_KEY="test-key")
+    def test_costlyScoreDoesNotBlankPageWhileNormalRowStillRenders(self):
+        # The expensive work here is *scoring*, not fetching: the faked provider
+        # hands one symbol a pivot-dense pathological series (the input class
+        # that stresses the enumeration), while the other symbol gets a normal
+        # forming double top.  `watchlist.services.score_formation` is NOT
+        # patched, so the real engine runs against the pathological series and
+        # the scan's own graceful-degradation path is what is under test.
+        self._add("AAPL", "ZZZS")
+
+        def fake_fetch(symbol, *, bars, timeout, api_key):
+            if symbol == "ZZZS":
+                return _worst_case_candles(seed=2)
+            return _planted_double_top(FORMING_DOUBLE_TOP_LEGS)
+
+        with override_settings(
+            WATCHLIST_SCAN_BUDGET_SECONDS=0.2,
+            WATCHLIST_SCAN_PER_SYMBOL_TIMEOUT=5,
+            WATCHLIST_SCAN_MAX_WORKERS=1,
+        ), patch(
+            "marketdata.services.twelvedata.fetch_daily", side_effect=fake_fetch
+        ):
+            response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Double top")
+        self.assertContains(response, "ZZZS")
+        content = response.content.decode()
+        self.assertTrue(
+            "No formation" in content or "still scanning" in content,
+            "the costly row must render either scored or as 'still scanning'",
+        )

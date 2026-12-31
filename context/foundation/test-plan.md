@@ -75,8 +75,8 @@ orchestrator updates Status as artifacts appear on disk.
 
 | # | Phase name | Goal (one line) | Risks covered | Test types | Status | Change folder |
 |---|------------|-----------------|----------------|------------|--------|---------------|
-| 1 | Scan resilience and rendering | Prove one bad row never blocks the page and mixed row states render distinctly | #1, #6 | integration (HTTP-edge fake) | change opened | `context/changes/testing-scan-resilience-and-rendering/` |
-| 2 | Detection on realistic data | Prove independently labelled realistic series grade correctly and stay within a time budget | #2, #3 | unit + integration | not started | — |
+| 1 | Scan resilience and rendering | Prove one bad row never blocks the page and mixed row states render distinctly | #1, #6 | integration (HTTP-edge fake) | complete | `context/changes/testing-scan-resilience-and-rendering/` |
+| 2 | Detection on realistic data | Prove independently labelled realistic series grade correctly and stay within a time budget | #2, #3 | unit + integration | complete | `context/changes/testing-detection-on-realistic-data/` |
 | 3 | Isolation and input abuse | Prove per-user isolation on every watchlist path and that junk input and mass adds cannot burn shared quota | #4, #7 | integration (two users) | not started | — |
 | 4 | Quality-gates wiring | Add typecheck and lint, and a DB-touching pre-prod smoke, so the floor holds in CI | #5, cross-cutting | gates | not started | — |
 
@@ -123,7 +123,41 @@ the relevant rollout phase ships; before that, the sub-section reads
 
 ### 6.1 Adding a unit test
 
-- TBD — see §3 Phase 2 (detection series with independently derived expectations).
+- Location: `detection/tests.py`.
+- Naming convention: `<Concern>Tests` on a class that states the layer, e.g.
+  `PivotTests`, `ScoreFormationTests`, `RealisticGradingTests`,
+  `WorstCaseTimingTests`.
+- Reference tests: `RealisticGradingTests`
+  (`test_plantedFixturesYieldGeometrySpecifiedPatternAndStage`,
+  `test_textbookDoubleTopOutranksMarginalVariantOfSameFamily`,
+  `test_saturatedGeometryReachesTopBandWhileMarginalDoesNot`,
+  `test_noisyNegativeFixturesReturnNoFormation`) plus `WorstCaseTimingTests`
+  (`test_worstCaseSeriesScoresWithinBudgetForEverySeed`) and the scan-level
+  guard `HTTPEdgeScanTests.test_costlyScoreDoesNotBlankPageWhileNormalRowStillRenders`
+  in `watchlist/tests.py`.
+- Rules the reference tests encode:
+  - **Derive expectations, never copy output.** Assert the *geometry-specified*
+    `pattern`/`stage`, the relative *ordering* of two fixtures' `score`, or a
+    *derived* band (a fixture engineered so every documented sub-score component
+    saturates must land in the top band) — never a `grade` literal or
+    set-membership value read back from a run of `score_formation`. This is the
+    §2 oracle anti-pattern (`test-plan.md:63`): expected values copied from the
+    implementation's own output.
+  - Call the DB-free seam directly: `score_formation(_price_series(candles))`
+    (`AGENTS.md` Hard rules). A `PriceSeries` is built from an in-memory candle
+    tuple, so the detection layer needs no database.
+  - **Seed the noise; do not hand-roll a second noise mechanism.** Realistic
+    series come from the one builder `_noisy_candles(...)` (a seeded Gaussian
+    walk from `random.Random(seed)` plus planted "legs"); per-case fixtures add
+    named `*_LEGS` tuples and go through `_realistic_candles` /
+    `_worst_case_candles`. Reuse it rather than adding another random generator;
+    fixtures are fully deterministic (fixed seeds) and under 500 bars.
+  - Performance assertions carry a *real, can-fail bound tied to a deployment
+    knob*. `WorstCaseTimingTests` scores a full-length high-sigma noise series
+    (many pivots, no planted pattern) across a fixed seed sweep and requires
+    every seed under `1.5 s` — half the `3 s` per-row HTTP knob
+    (`stock_guard/settings.py:202`), so the guard cannot pass on one lucky seed.
+- Run command: `uv run python manage.py test detection`.
 
 ### 6.2 Adding an integration test
 

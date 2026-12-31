@@ -181,23 +181,23 @@ Not applicable — tests and a documentation section only; no schema or data cha
 
 #### Automated
 
-- [x] 1.1 Detection suite passes: `uv run python manage.py test detection`
-- [x] 1.2 New realistic-grading tests collected and pass: `uv run python manage.py test detection.tests.RealisticGradingTests`
+- [x] 1.1 Detection suite passes: `uv run python manage.py test detection` — 0b9a20d
+- [x] 1.2 New realistic-grading tests collected and pass: `uv run python manage.py test detection.tests.RealisticGradingTests` — 0b9a20d
 
 #### Manual
 
-- [x] 1.3 New tests use geometry/ordering/derived-band expectations, not copied grades
-- [x] 1.4 Noisy fixtures exist for forming/confirmed double top, stale, invalidated, downtrend-bounce, and no-pattern
+- [x] 1.3 New tests use geometry/ordering/derived-band expectations, not copied grades — 0b9a20d
+- [x] 1.4 Noisy fixtures exist for forming/confirmed double top, stale, invalidated, downtrend-bounce, and no-pattern — 0b9a20d
 
 ### Phase 2: Worst-case time budget + scan-level guard + cookbook
 
 #### Automated
 
-- [ ] 2.1 Detection suite passes after timing tests added: `uv run python manage.py test detection`
-- [ ] 2.2 Watchlist suite passes with the scan guard: `uv run python manage.py test watchlist`
-- [ ] 2.3 Full suite passes: `uv run python manage.py test`
+- [x] 2.1 Detection suite passes after timing tests added: `uv run python manage.py test detection`
+- [x] 2.2 Watchlist suite passes with the scan guard: `uv run python manage.py test watchlist`
+- [x] 2.3 Full suite passes: `uv run python manage.py test`
 
 #### Manual
 
-- [ ] 2.4 Worst-case timing test is stable across repeated local runs
-- [ ] 2.5 test-plan §6.1 no longer reads "TBD" and matches the added tests
+- [x] 2.4 Worst-case timing test is stable across repeated local runs
+- [x] 2.5 test-plan §6.1 no longer reads "TBD" and matches the added tests
