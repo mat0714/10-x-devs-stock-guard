@@ -195,7 +195,32 @@ the relevant rollout phase ships; before that, the sub-section reads
 
 ### 6.4 Adding a test for a new view / endpoint
 
-- TBD — see §3 Phase 3 (two-user ownership pattern).
+- Location: `watchlist/tests.py`.
+- Naming convention: `<Concern>Tests` on a class that states the concern, e.g.
+  `IsolationTests`; place it alongside the existing HTTP-edge classes
+  (`EndToEndFlowTests`, `HTTPEdgeScanTests`).
+- Reference test: `IsolationTests` — `test_listShowsOnlyActingUsersRowWhenBothUsersHoldSameSymbol`,
+  `test_addSucceedsWhenAnotherUserAlreadyHoldsTheSymbol`,
+  `test_removeIsScopedToActingUsersPkWhenBothUsersHoldSameSymbol`.
+- Rules the reference test encodes:
+  - Make **both** users hold the **same** symbol so the test distinguishes
+    user-scoping from per-user uniqueness; a leak surfaces as the other user's
+    row or PK, never as a symbol-text difference.
+  - Key assertions on the **PK in the rendered delete URL**
+    (`/watchlist/<pk>/delete/`), not the symbol text: the acting user's PK is
+    present and the other user's is absent
+    (`watchlist/templates/watchlist/list.html:40`). Also assert
+    `response.context["items"]` equals the acting user's queryset.
+  - Use `TransactionTestCase` (not `TestCase`) whenever a scan runs on `GET /`:
+    a worker thread writes `DailyCandle` on its own SQLite connection, which
+    cannot write while a `TestCase`'s wrapping transaction is held.
+  - Fake only at the provider HTTP edge —
+    `patch("marketdata.services.twelvedata.fetch_daily", side_effect=...)` —
+    never `watchlist.services.fetch_daily_candles` / `.score_formation`. A
+    `side_effect` keyed on `symbol` lets each symbol return its own candles.
+  - Set `TWELVE_DATA_API_KEY` via `override_settings`, or the fetch boundary
+    short-circuits to `not_configured` before reaching the fake.
+- Run command: `uv run python manage.py test watchlist.tests.IsolationTests`.
 
 ### 6.5 Adding a test for input validation and quota abuse
 

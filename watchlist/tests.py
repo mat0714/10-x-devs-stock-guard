@@ -607,3 +607,98 @@ class HTTPEdgeScanTests(TransactionTestCase):
             "No formation" in content or "still scanning" in content,
             "the costly row must render either scored or as 'still scanning'",
         )
+
+
+class IsolationTests(TransactionTestCase):
+    # TransactionTestCase (not TestCase): a scan runs on GET / and writes
+    # DailyCandle from a worker thread on its own SQLite connection, which cannot
+    # write while TestCase's wrapping transaction is held.
+    #
+    # Alice and Bob each store the SAME symbol so every assertion distinguishes
+    # user-scoping from per-user uniqueness: a leak surfaces as the other user's
+    # row or PK, never as a symbol-text difference. Assertions key on the PK in
+    # the rendered delete URL, not the (identical) symbol text.
+
+    def setUp(self):
+        self.alice = User.objects.create_user(
+            username="alice@example.com",
+            email="alice@example.com",
+            password=PASSWORD,
+        )
+        self.bob = User.objects.create_user(
+            username="bob@example.com",
+            email="bob@example.com",
+            password=PASSWORD,
+        )
+
+    def _login(self, user):
+        self.client.post(
+            "/login/", {"username": user.username, "password": PASSWORD}
+        )
+
+    @staticmethod
+    def _fake_fetch(symbol, *, bars, timeout, api_key):
+        return _planted_double_top(FORMING_DOUBLE_TOP_LEGS)
+
+    @override_settings(
+        TWELVE_DATA_API_KEY="test-key", WATCHLIST_SCAN_MAX_WORKERS=1
+    )
+    def test_listShowsOnlyActingUsersRowWhenBothUsersHoldSameSymbol(self):
+        alice_item = WatchlistItem.objects.create(
+            user=self.alice, symbol="AAPL"
+        )
+        bob_item = WatchlistItem.objects.create(user=self.bob, symbol="AAPL")
+        self._login(self.alice)
+
+        with patch(
+            "marketdata.services.twelvedata.fetch_daily",
+            side_effect=self._fake_fetch,
+        ):
+            response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f"/watchlist/{alice_item.pk}/delete/")
+        self.assertNotContains(response, f"/watchlist/{bob_item.pk}/delete/")
+        self.assertEqual(
+            list(response.context["items"]),
+            list(WatchlistItem.objects.filter(user=self.alice)),
+        )
+
+    @override_settings(
+        TWELVE_DATA_API_KEY="test-key", WATCHLIST_SCAN_MAX_WORKERS=1
+    )
+    def test_addSucceedsWhenAnotherUserAlreadyHoldsTheSymbol(self):
+        WatchlistItem.objects.create(user=self.bob, symbol="AAPL")
+        self._login(self.alice)
+
+        response = self.client.post("/", {"symbol": "AAPL", "name": ""})
+
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+        self.assertTrue(
+            WatchlistItem.objects.filter(
+                user=self.alice, symbol="AAPL"
+            ).exists()
+        )
+        self.assertEqual(WatchlistItem.objects.count(), 2)
+
+    @override_settings(
+        TWELVE_DATA_API_KEY="test-key", WATCHLIST_SCAN_MAX_WORKERS=1
+    )
+    def test_removeIsScopedToActingUsersPkWhenBothUsersHoldSameSymbol(self):
+        alice_item = WatchlistItem.objects.create(
+            user=self.alice, symbol="AAPL"
+        )
+        bob_item = WatchlistItem.objects.create(user=self.bob, symbol="AAPL")
+        self._login(self.alice)
+
+        foreign = self.client.post(f"/watchlist/{bob_item.pk}/delete/")
+
+        self.assertEqual(foreign.status_code, 404)
+        self.assertTrue(WatchlistItem.objects.filter(pk=alice_item.pk).exists())
+        self.assertTrue(WatchlistItem.objects.filter(pk=bob_item.pk).exists())
+
+        own = self.client.post(f"/watchlist/{alice_item.pk}/delete/")
+
+        self.assertRedirects(own, "/", fetch_redirect_response=False)
+        self.assertFalse(WatchlistItem.objects.filter(pk=alice_item.pk).exists())
+        self.assertTrue(WatchlistItem.objects.filter(pk=bob_item.pk).exists())
