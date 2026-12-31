@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, TransactionTestCase, override_settings
 
 from detection.services import FormationScore
-from marketdata.providers import Candle
+from marketdata.providers import Candle, ProviderError
 from marketdata.services import PriceSeries, PriceUnavailable
 
 from .models import WatchlistItem
@@ -461,3 +461,115 @@ class EndToEndFlowTests(TransactionTestCase):
         self.assertContains(response, "AAPL")
         self.assertContains(response, "badge")
         self.assertContains(response, "Double top")
+
+
+class HTTPEdgeScanTests(TransactionTestCase):
+    # TransactionTestCase (not TestCase): scan_watchlist writes DailyCandle from a
+    # worker thread on its own SQLite connection, which cannot write while TestCase's
+    # wrapping transaction is held (row degrades to "database table is locked").
+    #
+    # The provider is faked only at the HTTP edge
+    # (marketdata.services.twelvedata.fetch_daily) so the real fetch boundary, the
+    # real detection service, the real bounded-parallel scan and the real template
+    # all run — the anti-pattern this class exists to avoid is patching
+    # watchlist.services.fetch_daily_candles / .score_formation.
+
+    def setUp(self):
+        self.email = "marek@example.com"
+        self.user = User.objects.create_user(
+            username=self.email,
+            email=self.email,
+            password=PASSWORD,
+        )
+        self.client.post(
+            "/login/", {"username": self.email, "password": PASSWORD}
+        )
+
+    def _add(self, *symbols):
+        return [
+            WatchlistItem.objects.create(user=self.user, symbol=symbol)
+            for symbol in symbols
+        ]
+
+    @staticmethod
+    def _short_series(length=10, start=104.0):
+        # Shorter than detection.services.MIN_BARS (60) -> the all-"none" score,
+        # which makes the no-formation row deterministic without pivot math.
+        return tuple(
+            Candle(
+                date=date(2024, 1, 1) + timedelta(days=offset),
+                open=Decimal(str(round(start, 4))),
+                high=Decimal(str(round(start + 0.5, 4))),
+                low=Decimal(str(round(start - 0.5, 4))),
+                close=Decimal(str(round(start, 4))),
+                volume=None,
+            )
+            for offset in range(length)
+        )
+
+    @override_settings(TWELVE_DATA_API_KEY="test-key")
+    def test_slowRowDegradesWhileGradedRowStillRenders(self):
+        self._add("AAPL", "ZZZS")
+
+        def fake_fetch(symbol, *, bars, timeout, api_key):
+            if symbol == "ZZZS":
+                time.sleep(0.6)
+                return ()
+            return _planted_double_top(FORMING_DOUBLE_TOP_LEGS)
+
+        with override_settings(
+            WATCHLIST_SCAN_BUDGET_SECONDS=0.3,
+            WATCHLIST_SCAN_PER_SYMBOL_TIMEOUT=5,
+            WATCHLIST_SCAN_MAX_WORKERS=1,
+        ), patch(
+            "marketdata.services.twelvedata.fetch_daily", side_effect=fake_fetch
+        ):
+            response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Double top")
+        self.assertContains(response, "still scanning")
+
+    @override_settings(
+        TWELVE_DATA_API_KEY="test-key", WATCHLIST_SCAN_MAX_WORKERS=1
+    )
+    def test_failingProviderRowDegradesWithoutBlockingGradedRows(self):
+        self._add("AAPL", "MSFT")
+
+        def fake_fetch(symbol, *, bars, timeout, api_key):
+            if symbol == "MSFT":
+                raise ProviderError("rate_limited", "")
+            return _planted_double_top(FORMING_DOUBLE_TOP_LEGS)
+
+        with patch(
+            "marketdata.services.twelvedata.fetch_daily", side_effect=fake_fetch
+        ):
+            response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Double top")
+        self.assertContains(response, "rate limited")
+
+    @override_settings(
+        TWELVE_DATA_API_KEY="test-key", WATCHLIST_SCAN_MAX_WORKERS=1
+    )
+    def test_mixedRowStatesRenderDistinctly(self):
+        self._add("AAPL", "MSFT", "GOOG")
+
+        def fake_fetch(symbol, *, bars, timeout, api_key):
+            if symbol == "MSFT":
+                return self._short_series()
+            if symbol == "GOOG":
+                raise ProviderError("symbol_not_found", "")
+            return _planted_double_top(FORMING_DOUBLE_TOP_LEGS)
+
+        with patch(
+            "marketdata.services.twelvedata.fetch_daily", side_effect=fake_fetch
+        ):
+            response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Double top")
+        self.assertContains(response, "No formation")
+        self.assertContains(response, "symbol not found")
+        self.assertNotEqual("No formation", "symbol not found")

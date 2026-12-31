@@ -127,7 +127,33 @@ the relevant rollout phase ships; before that, the sub-section reads
 
 ### 6.2 Adding an integration test
 
-- TBD — see §3 Phase 1 (one failing or slow ticker does not block the list; fake only at the provider HTTP edge).
+- Location: `watchlist/tests.py`.
+- Naming convention: `<Concern>Tests` on a class that states the layer, e.g.
+  `HTTPEdgeScanTests` for tests that drive the HTTP edge; existing examples are
+  `EndToEndFlowTests`, `WatchlistListTests`.
+- Reference test: `HTTPEdgeScanTests.test_mixedRowStatesRenderDistinctly`
+  (plus `test_slowRowDegradesWhileGradedRowStillRenders` and
+  `test_failingProviderRowDegradesWithoutBlockingGradedRows`).
+- Rules the reference test encodes:
+  - Fake only at the provider HTTP edge —
+    `patch("marketdata.services.twelvedata.fetch_daily", side_effect=...)` —
+    never `watchlist.services.fetch_daily_candles` / `.score_formation`. A
+    `side_effect` keyed on `symbol` lets each row independently return candles,
+    raise `ProviderError(reason, message)`, or sleep past the scan budget.
+  - Use `TransactionTestCase` (not `TestCase`) whenever a scan runs: a worker
+    thread writes `DailyCandle` on its own SQLite connection, which cannot write
+    while a `TestCase`'s wrapping transaction is held.
+  - Set `TWELVE_DATA_API_KEY` via `override_settings`, or the fetch boundary
+    short-circuits to `not_configured` before reaching the fake. The slow-row
+    test also overrides `WATCHLIST_SCAN_BUDGET_SECONDS` (kept small) with a
+    modest sleep so the worker does not slow the suite.
+  - Assert per `symbol`, not row position: rows keep input (queryset) order.
+    Deterministic fixtures: the graded row reuses
+    `_planted_double_top(FORMING_DOUBLE_TOP_LEGS)`; the no-formation row uses a
+    series shorter than `MIN_BARS = 60` (all-`none` score).
+  - Assert on rendered HTML text (`assertContains`) for the graded badge,
+    `"No formation"`, and the unavailable message.
+- Run command: `uv run python manage.py test watchlist`.
 
 ### 6.3 Adding an e2e test
 
