@@ -451,3 +451,99 @@ class ScoreSymbolCommandTests(TestCase):
             call_command("score_symbol", "AAPL", stdout=out)
 
         self.assertIn("reason=not_configured", out.getvalue())
+
+
+REALISTIC_SEED = 19
+REALISTIC_SIGMA = 4.0
+REALISTIC_TOTAL_BARS = 499
+
+REALISTIC_FORMING_DOUBLE_TOP_LEGS = FORMING_DOUBLE_TOP_LEGS
+REALISTIC_MARGINAL_FORMING_DOUBLE_TOP_LEGS = (
+    (8, -0.3),
+    (18, 0.85),
+    (5, -0.34),
+    (19, 0.40),
+    (4, 0.0),
+)
+REALISTIC_CONFIRMED_DOUBLE_TOP_LEGS = CONFIRMED_DOUBLE_TOP_LEGS
+REALISTIC_STALE_FORMING_DOUBLE_TOP_LEGS = FORMING_DOUBLE_TOP_LEGS + ((30, 0.0),)
+REALISTIC_INVALIDATED_DOUBLE_TOP_LEGS = INVALIDATED_DOUBLE_TOP_LEGS
+REALISTIC_DOWNTREND_BOUNCE_DOUBLE_TOP_LEGS = DOWNTREND_BOUNCE_DOUBLE_TOP_LEGS
+REALISTIC_HEAD_SHOULDERS_LEGS = HEAD_SHOULDERS_LEGS
+REALISTIC_NO_PATTERN_LEGS = ((60, 0.4),)
+
+
+def _realistic_candles(planted_legs, *, seed=REALISTIC_SEED, sigma=REALISTIC_SIGMA):
+    planted = (NOISY_RAMP_LEG, *planted_legs)
+    planted_bars = sum(bars for bars, _ in planted)
+    prefix_bars = REALISTIC_TOTAL_BARS - 1 - planted_bars
+    return _noisy_candles(
+        seed=seed,
+        prefix_bars=prefix_bars,
+        sigma=sigma,
+        planted_legs=planted,
+    )
+
+
+class RealisticGradingTests(TestCase):
+    def _grade(self, legs):
+        return score_formation(_price_series(_realistic_candles(legs)))
+
+    def test_plantedFixturesYieldGeometrySpecifiedPatternAndStage(self):
+        forming = self._grade(REALISTIC_FORMING_DOUBLE_TOP_LEGS)
+        self.assertEqual(forming.pattern, "double_top")
+        self.assertEqual(forming.stage, "forming")
+
+        marginal = self._grade(REALISTIC_MARGINAL_FORMING_DOUBLE_TOP_LEGS)
+        self.assertEqual(marginal.pattern, "double_top")
+        self.assertEqual(marginal.stage, "forming")
+
+        confirmed = self._grade(REALISTIC_CONFIRMED_DOUBLE_TOP_LEGS)
+        self.assertEqual(confirmed.pattern, "double_top")
+        self.assertEqual(confirmed.stage, "confirmed")
+
+        head_shoulders = self._grade(REALISTIC_HEAD_SHOULDERS_LEGS)
+        self.assertEqual(head_shoulders.pattern, "head_shoulders")
+        self.assertEqual(head_shoulders.stage, "forming")
+
+    def test_textbookDoubleTopOutranksMarginalVariantOfSameFamily(self):
+        textbook = self._grade(REALISTIC_FORMING_DOUBLE_TOP_LEGS)
+        marginal = self._grade(REALISTIC_MARGINAL_FORMING_DOUBLE_TOP_LEGS)
+
+        self.assertEqual(textbook.pattern, marginal.pattern)
+        self.assertGreater(textbook.score, marginal.score)
+
+    def test_saturatedGeometryReachesTopBandWhileMarginalDoesNot(self):
+        # The double-top sub-score is a weighted sum of five components --
+        # symmetry (0.30), prior-trend (0.20), retrace (0.20), separation
+        # (0.15) and slope (0.15) -- each clamped to [0, 1]
+        # (detection/patterns.py:301-359), so the maximum attainable sub-score
+        # is the sum of the weights.  The textbook fixture is constructed so
+        # every component saturates: its two peaks sit at the same price
+        # (symmetry), its trough retraces far more than the ATR-scaled
+        # reference (retrace), the prior confirmed low sits far below the
+        # opening peak (prior trend) and the peaks are separated well past
+        # twice the minimum (separation).  A weighted sum at that maximum can
+        # only land in the top band, whatever the band floor is -- the claim is
+        # derived from the documented geometry, not read from a test run.
+        # The marginal fixture deliberately fails that saturation -- its second
+        # peak is pushed toward the tolerance edge and its trough is shallow --
+        # so its weighted sum is below the saturated maximum and it is not in
+        # the top band.  No band constant is imported or asserted here.
+        saturated = self._grade(REALISTIC_FORMING_DOUBLE_TOP_LEGS)
+        self.assertEqual(saturated.grade, "high")
+
+        marginal = self._grade(REALISTIC_MARGINAL_FORMING_DOUBLE_TOP_LEGS)
+        self.assertNotEqual(marginal.grade, "high")
+
+    def test_noisyNegativeFixturesReturnNoFormation(self):
+        for legs in (
+            REALISTIC_STALE_FORMING_DOUBLE_TOP_LEGS,
+            REALISTIC_INVALIDATED_DOUBLE_TOP_LEGS,
+            REALISTIC_DOWNTREND_BOUNCE_DOUBLE_TOP_LEGS,
+            REALISTIC_NO_PATTERN_LEGS,
+        ):
+            with self.subTest(legs=legs):
+                result = self._grade(legs)
+                self.assertEqual(result.pattern, "none")
+                self.assertIsNone(result.evidence)
