@@ -77,7 +77,7 @@ orchestrator updates Status as artifacts appear on disk.
 |---|------------|-----------------|----------------|------------|--------|---------------|
 | 1 | Scan resilience and rendering | Prove one bad row never blocks the page and mixed row states render distinctly | #1, #6 | integration (HTTP-edge fake) | complete | `context/changes/testing-scan-resilience-and-rendering/` |
 | 2 | Detection on realistic data | Prove independently labelled realistic series grade correctly and stay within a time budget | #2, #3 | unit + integration | complete | `context/changes/testing-detection-on-realistic-data/` |
-| 3 | Isolation and input abuse | Prove per-user isolation on every watchlist path and that junk input and mass adds cannot burn shared quota | #4, #7 | integration (two users) | not started | — |
+| 3 | Isolation and input abuse | Prove per-user isolation on every watchlist path and that junk input and mass adds cannot burn shared quota | #4, #7 | integration (two users) | complete | `context/changes/testing-isolation-and-input-abuse/` |
 | 4 | Quality-gates wiring | Add typecheck and lint, and a DB-touching pre-prod smoke, so the floor holds in CI | #5, cross-cutting | gates | not started | — |
 
 ## 4. Stack
@@ -224,7 +224,42 @@ the relevant rollout phase ships; before that, the sub-section reads
 
 ### 6.5 Adding a test for input validation and quota abuse
 
-- TBD — see §3 Phase 3.
+- Location: `watchlist/tests.py`.
+- Naming convention: `<Concern>Tests` on a class that states the concern, e.g.
+  `InputAbuseTests`; place it alongside the existing HTTP-edge classes
+  (`EndToEndFlowTests`, `HTTPEdgeScanTests`, `IsolationTests`).
+- Reference test: `InputAbuseTests` —
+  `test_malformedSymbolInputStoresNothingAndNeverCallsProvider`,
+  `test_validAddSpendsNoProviderCredit`,
+  `test_secondUsersScanOfFreshSymbolMakesNoSecondProviderCall`.
+- Rules the reference test encodes:
+  - Fake only at the provider HTTP edge —
+    `patch("marketdata.services.twelvedata.fetch_daily", side_effect=...)` —
+    never `watchlist.services.fetch_daily_candles` / `.score_formation`, and
+    assert provider call counts (`fetch.assert_not_called()` / `fetch.call_count`).
+  - Prove malformed or over-length input (`"1BAD!"`, `"AAPL; DROP"`, a
+    17-character symbol, a leading-digit symbol) makes **zero** provider calls
+    and stores nothing: a `200` with a `symbol` form error, no `WatchlistItem`
+    and no `DailyCandle` — the junk never becomes a symbol the scan would later
+    pay for (`watchlist/forms.py:8,22-33`).
+  - Prove the add POST itself spends no credit: a format-valid symbol posted
+    from an empty list redirects (do **not** follow it —
+    `fetch_redirect_response=False`) and the provider fake is never called;
+    credit is spent only on a `GET /` render (`watchlist/views.py:24,28`).
+  - Prove the global cache serves a second user without a second provider call
+    by patching `django.utils.timezone.now` to a fixed instant at/after a weekday
+    16:00 ET close (`marketdata/tests.py:317`): the first user's render calls the
+    provider **once** and stores a fresh `fetched_at` (>= `_last_completed_close`),
+    so the second user's render is the same `(symbol, date)` cache hit and
+    `call_count` stays `1` (`marketdata/services.py:64-75`).
+  - Use `TransactionTestCase` (not `TestCase`) whenever a scan runs — a worker
+    thread writes `DailyCandle` on its own SQLite connection — and set
+    `TWELVE_DATA_API_KEY` via `override_settings` or the boundary short-circuits
+    to `not_configured` before reaching the fake.
+  - **Deliberately absent: a per-user watchlist cap.** None exists, and adding
+    one is a product-policy change, not a test concern; these tests do not lock
+    in unlimited adds.
+- Run command: `uv run python manage.py test watchlist.tests.InputAbuseTests`.
 
 ### 6.6 Per-rollout-phase notes
 

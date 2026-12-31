@@ -326,22 +326,22 @@ Not applicable — no schema or data changes.
 
 #### Automated
 
-- [x] 1.1 Watchlist suite passes: `uv run python manage.py test watchlist`
-- [x] 1.2 New isolation class is collected and passes: `uv run python manage.py test watchlist.tests.IsolationTests`
+- [x] 1.1 Watchlist suite passes: `uv run python manage.py test watchlist` — 2ff35e9
+- [x] 1.2 New isolation class is collected and passes: `uv run python manage.py test watchlist.tests.IsolationTests` — 2ff35e9
 
 #### Manual
 
-- [x] 1.3 Isolation tests distinguish user-scoping from per-user uniqueness (same symbol both users; assertions key on the delete-URL PK, not symbol text)
+- [x] 1.3 Isolation tests distinguish user-scoping from per-user uniqueness (same symbol both users; assertions key on the delete-URL PK, not symbol text) — 2ff35e9
 
 ### Phase 2: Input-abuse & quota tests + §6.5
 
 #### Automated
 
-- [ ] 2.1 Watchlist suite passes: `uv run python manage.py test watchlist`
-- [ ] 2.2 New input-abuse class is collected and passes: `uv run python manage.py test watchlist.tests.InputAbuseTests`
-- [ ] 2.3 Full suite passes: `uv run python manage.py test`
+- [x] 2.1 Watchlist suite passes: `uv run python manage.py test watchlist`
+- [x] 2.2 New input-abuse class is collected and passes: `uv run python manage.py test watchlist.tests.InputAbuseTests`
+- [x] 2.3 Full suite passes: `uv run python manage.py test`
 
 #### Manual
 
-- [ ] 2.4 New tests fake only the provider HTTP edge, assert provider call counts, and patch `django.utils.timezone.now` for the cache test
-- [ ] 2.5 test-plan §6.4 and §6.5 no longer read "TBD" and match the added tests; §3 Phase 3 row Status is `complete`
+- [x] 2.4 New tests fake only the provider HTTP edge, assert provider call counts, and patch `django.utils.timezone.now` for the cache test
+- [x] 2.5 test-plan §6.4 and §6.5 no longer read "TBD" and match the added tests; §3 Phase 3 row Status is `complete`

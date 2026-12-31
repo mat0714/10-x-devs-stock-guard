@@ -1,7 +1,8 @@
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -9,6 +10,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 
 from detection.services import FormationScore
 from detection.tests import _worst_case_candles
+from marketdata.models import DailyCandle
 from marketdata.providers import Candle, ProviderError
 from marketdata.services import PriceSeries, PriceUnavailable
 
@@ -16,6 +18,7 @@ from .models import WatchlistItem
 from .services import MAX_SCAN_WORKERS, Row, scan_watchlist
 
 PASSWORD = "S3cure-Passw0rd!x"
+EASTERN = ZoneInfo("America/New_York")
 
 
 class AddWatchlistItemTests(TestCase):
@@ -702,3 +705,101 @@ class IsolationTests(TransactionTestCase):
         self.assertRedirects(own, "/", fetch_redirect_response=False)
         self.assertFalse(WatchlistItem.objects.filter(pk=alice_item.pk).exists())
         self.assertTrue(WatchlistItem.objects.filter(pk=bob_item.pk).exists())
+
+
+class InputAbuseTests(TransactionTestCase):
+    # TransactionTestCase (not TestCase): a scan runs on GET / (and on the
+    # invalid-POST render) and writes DailyCandle from a worker thread on its own
+    # SQLite connection, which cannot write while TestCase's wrapping transaction
+    # is held.
+    #
+    # The provider is faked only at the HTTP edge
+    # (marketdata.services.twelvedata.fetch_daily) and the fake's call count is
+    # asserted, so a junk symbol never reaching the provider and a second user's
+    # scan being served from the shared cache are both proven end to end.
+
+    def setUp(self):
+        self.alice = User.objects.create_user(
+            username="alice@example.com",
+            email="alice@example.com",
+            password=PASSWORD,
+        )
+        self.bob = User.objects.create_user(
+            username="bob@example.com",
+            email="bob@example.com",
+            password=PASSWORD,
+        )
+
+    def _login(self, user):
+        self.client.post(
+            "/login/", {"username": user.username, "password": PASSWORD}
+        )
+
+    @staticmethod
+    def _fake_fetch(symbol, *, bars, timeout, api_key):
+        return _planted_double_top(FORMING_DOUBLE_TOP_LEGS)
+
+    @override_settings(
+        TWELVE_DATA_API_KEY="test-key", WATCHLIST_SCAN_MAX_WORKERS=1
+    )
+    def test_malformedSymbolInputStoresNothingAndNeverCallsProvider(self):
+        self._login(self.alice)
+
+        with patch("marketdata.services.twelvedata.fetch_daily") as fetch:
+            for symbol in (
+                "1BAD!",
+                "AAPL; DROP",
+                "ABCDEFGHIJKLMNOPQ",
+                "1AAPL",
+            ):
+                response = self.client.post(
+                    "/", {"symbol": symbol, "name": ""}
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("symbol", response.context["form"].errors)
+
+            fetch.assert_not_called()
+
+        self.assertEqual(WatchlistItem.objects.count(), 0)
+        self.assertEqual(DailyCandle.objects.count(), 0)
+
+    @override_settings(
+        TWELVE_DATA_API_KEY="test-key", WATCHLIST_SCAN_MAX_WORKERS=1
+    )
+    def test_validAddSpendsNoProviderCredit(self):
+        self._login(self.alice)
+
+        with patch("marketdata.services.twelvedata.fetch_daily") as fetch:
+            response = self.client.post("/", {"symbol": "AAPL", "name": ""})
+
+            fetch.assert_not_called()
+
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+        self.assertTrue(
+            WatchlistItem.objects.filter(
+                user=self.alice, symbol="AAPL"
+            ).exists()
+        )
+
+    @override_settings(
+        TWELVE_DATA_API_KEY="test-key", WATCHLIST_SCAN_MAX_WORKERS=1
+    )
+    def test_secondUsersScanOfFreshSymbolMakesNoSecondProviderCall(self):
+        now = datetime(2024, 1, 8, 18, 0, tzinfo=EASTERN)
+        WatchlistItem.objects.create(user=self.alice, symbol="AAPL")
+        WatchlistItem.objects.create(user=self.bob, symbol="AAPL")
+
+        with patch("django.utils.timezone.now", return_value=now), patch(
+            "marketdata.services.twelvedata.fetch_daily",
+            side_effect=self._fake_fetch,
+        ) as fetch:
+            self._login(self.alice)
+            alice_response = self.client.get("/")
+            self.assertEqual(alice_response.status_code, 200)
+            self.assertEqual(fetch.call_count, 1)
+
+            self.client.logout()
+            self._login(self.bob)
+            bob_response = self.client.get("/")
+            self.assertEqual(bob_response.status_code, 200)
+            self.assertEqual(fetch.call_count, 1)
