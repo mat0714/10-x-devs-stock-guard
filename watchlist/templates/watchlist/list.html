@@ -2,35 +2,54 @@
 
 {% block title %}Watchlist{% endblock %}
 
-{% block content %}
-  <h1>Watchlist</h1>
-  <p>Signed in as {{ request.user.email }}.</p>
+{% block page_class %}page-wide{% endblock %}
 
-  <form method="post" action="{% url 'watchlist' %}">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    {{ form.as_p }}
-    <button type="submit">Add</button>
-  </form>
+{% block content %}
+  <div class="page-head">
+    <h1>Watchlist</h1>
+    {% if rows %}<span class="count">{{ rows|length }} stock{{ rows|length|pluralize }}</span>{% endif %}
+  </div>
+
+  <section class="card">
+    <form method="post" action="{% url 'watchlist' %}" class="add-form">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form %}{% include "includes/field.html" %}{% endfor %}
+      <button type="submit" class="btn btn-primary">Add</button>
+    </form>
+  </section>
 
   {% if rows %}
-    <ul>
-      {% for row in rows %}
-        <li>
-          {{ row.item.symbol }}{% if row.item.name %} ({{ row.item.name }}){% endif %}
-          {% if row.score and row.score.pattern != "none" %}
-            <span class="badge grade-{{ row.score.grade }}">{% if row.score.pattern == "double_top" %}Double top{% elif row.score.pattern == "head_shoulders" %}RGR{% endif %} · {{ row.score.stage }} · {{ row.score.grade }}</span>
-          {% endif %}
-          {% if row.stale %}(stale){% endif %}
-          {% if row.message %}<span class="row-message">{{ row.message }}</span>{% endif %}
-          <form method="post" action="{% url 'watchlist_remove' row.item.pk %}">
-            {% csrf_token %}
-            <button type="submit">Remove</button>
-          </form>
-        </li>
-      {% endfor %}
-    </ul>
+    <section class="card card-flush">
+      <ul class="rows">
+        {% for row in rows %}
+          <li class="row">
+            <div class="row-main">
+              <span class="symbol">{{ row.item.symbol }}</span>
+              {% if row.item.name %}<span class="company">{{ row.item.name }}</span>{% endif %}
+            </div>
+            <div class="row-status">
+              {% if row.score and row.score.pattern != "none" %}
+                <span class="badge grade-{{ row.score.grade }}">{% if row.score.pattern == "double_top" %}Double top{% elif row.score.pattern == "head_shoulders" %}RGR{% endif %} · {{ row.score.stage }} · {{ row.score.grade }}</span>
+              {% elif not row.message %}
+                <span class="row-message">No formation</span>
+              {% endif %}
+              {% if row.stale %}<span class="tag tag-stale" title="Price data may be out of date">stale</span>{% endif %}
+              {% if row.message %}<span class="row-message">{{ row.message }}</span>{% endif %}
+            </div>
+            <form method="post" action="{% url 'watchlist_remove' row.item.pk %}" class="row-action">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-ghost btn-sm btn-danger" aria-label="Remove {{ row.item.symbol }}">Remove</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
   {% else %}
-    <p>Your watchlist is empty. Add a stock above to get started.</p>
+    <section class="card empty">
+      <div class="empty-icon" aria-hidden="true">&#128200;</div>
+      <p class="empty-title">Your watchlist is empty</p>
+      <p class="lede">Add a stock above to get started.</p>
+    </section>
   {% endif %}
 {% endblock %}

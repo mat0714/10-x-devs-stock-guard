@@ -3,13 +3,16 @@
 {% block title %}Register{% endblock %}
 
 {% block content %}
-  <h1>Create an account</h1>
-  <form method="post" action="{% url 'register' %}">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    {{ form.as_p }}
-    <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit">Sign up</button>
-  </form>
-  <p>Already have an account? <a href="{% url 'login' %}">Log in</a></p>
+  <section class="card card-auth">
+    <h1>Create an account</h1>
+    <p class="lede">Build a watchlist and let Stock Guard flag double tops and head &amp; shoulders.</p>
+    <form method="post" action="{% url 'register' %}" class="stack">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form %}{% include "includes/field.html" %}{% endfor %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="btn btn-primary btn-block">Sign up</button>
+    </form>
+    <p class="card-foot">Already have an account? <a href="{% url 'login' %}">Log in</a></p>
+  </section>
 {% endblock %}

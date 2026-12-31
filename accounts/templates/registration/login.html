@@ -3,13 +3,16 @@
 {% block title %}Log in{% endblock %}
 
 {% block content %}
-  <h1>Log in</h1>
-  <form method="post" action="{% url 'login' %}">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    {{ form.as_p }}
-    <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit">Log in</button>
-  </form>
-  <p>No account? <a href="{% url 'register' %}">Register</a></p>
+  <section class="card card-auth">
+    <h1>Welcome back</h1>
+    <p class="lede">Log in to check your watchlist for bearish reversals.</p>
+    <form method="post" action="{% url 'login' %}" class="stack">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form %}{% include "includes/field.html" %}{% endfor %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="btn btn-primary btn-block">Log in</button>
+    </form>
+    <p class="card-foot">No account? <a href="{% url 'register' %}">Register</a></p>
+  </section>
 {% endblock %}

@@ -4,20 +4,35 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Stock Guard{% endblock %}</title>
+    <meta name="color-scheme" content="light dark">
+    <title>{% block title %}Stock Guard{% endblock %} · Stock Guard</title>
     <link rel="stylesheet" href="{% static 'accounts/css/auth.css' %}">
   </head>
   <body>
-    <main class="auth-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="{% if user.is_authenticated %}{% url 'watchlist' %}{% else %}{% url 'login' %}{% endif %}">
+          <svg class="brand-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5l-8-3z" fill="currentColor" opacity=".15"/>
+            <path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5l-8-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="m8 14 3-3 2 2 3-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Stock Guard
+        </a>
+        {% if user.is_authenticated %}
+          <div class="topbar-user">
+            <span class="user-email">{{ user.email }}</span>
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-ghost btn-sm">Log out</button>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+    </header>
+
+    <main class="page {% block page_class %}page-narrow{% endblock %}">
       {% block content %}{% endblock %}
     </main>
-    {% if user.is_authenticated %}
-      <footer class="auth-footer">
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button type="submit">Log out</button>
-        </form>
-      </footer>
-    {% endif %}
   </body>
 </html>

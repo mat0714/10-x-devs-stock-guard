@@ -229,7 +229,7 @@ class RowRenderingTests(TestCase):
 
             response = self.client.get("/")
 
-        self.assertContains(response, "(stale)")
+        self.assertContains(response, 'class="tag tag-stale"')
 
     def test_listReturnsMessageAndNoBadgeWhenPriceUnavailable(self):
         with patch("watchlist.services.fetch_daily_candles") as fetch:
