@@ -1,7 +1,7 @@
 ---
 change_id: testing-scan-resilience-and-rendering
 title: Testing scan resilience and rendering
-status: implementing
+status: implemented
 created: 2026-12-31
 updated: 2026-12-31
 archived_at: null

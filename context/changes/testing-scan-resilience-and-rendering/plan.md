@@ -252,11 +252,11 @@ Not applicable — no schema or data changes.
 
 #### Automated
 
-- [x] 1.1 Watchlist suite passes: `uv run python manage.py test watchlist`
-- [x] 1.2 Full test suite passes: `uv run python manage.py test`
-- [x] 1.3 New tests patch only the provider HTTP edge (no internal-service patches)
+- [x] 1.1 Watchlist suite passes: `uv run python manage.py test watchlist` — 95ab10e
+- [x] 1.2 Full test suite passes: `uv run python manage.py test` — 95ab10e
+- [x] 1.3 New tests patch only the provider HTTP edge (no internal-service patches) — 95ab10e
 
 #### Manual
 
-- [x] 1.4 New tests fake only at the HTTP edge and assert rendered HTML across the three scenarios
-- [x] 1.5 test-plan.md §6.2 cookbook reflects the landed pattern
+- [x] 1.4 New tests fake only at the HTTP edge and assert rendered HTML across the three scenarios — 95ab10e
+- [x] 1.5 test-plan.md §6.2 cookbook reflects the landed pattern — 95ab10e
