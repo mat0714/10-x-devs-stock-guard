@@ -337,11 +337,11 @@ Not applicable — no schema or data changes.
 
 #### Automated
 
-- [x] 2.1 Watchlist suite passes: `uv run python manage.py test watchlist`
-- [x] 2.2 New input-abuse class is collected and passes: `uv run python manage.py test watchlist.tests.InputAbuseTests`
-- [x] 2.3 Full suite passes: `uv run python manage.py test`
+- [x] 2.1 Watchlist suite passes: `uv run python manage.py test watchlist` — 6bbf567
+- [x] 2.2 New input-abuse class is collected and passes: `uv run python manage.py test watchlist.tests.InputAbuseTests` — 6bbf567
+- [x] 2.3 Full suite passes: `uv run python manage.py test` — 6bbf567
 
 #### Manual
 
-- [x] 2.4 New tests fake only the provider HTTP edge, assert provider call counts, and patch `django.utils.timezone.now` for the cache test
-- [x] 2.5 test-plan §6.4 and §6.5 no longer read "TBD" and match the added tests; §3 Phase 3 row Status is `complete`
+- [x] 2.4 New tests fake only the provider HTTP edge, assert provider call counts, and patch `django.utils.timezone.now` for the cache test — 6bbf567
+- [x] 2.5 test-plan §6.4 and §6.5 no longer read "TBD" and match the added tests; §3 Phase 3 row Status is `complete` — 6bbf567
